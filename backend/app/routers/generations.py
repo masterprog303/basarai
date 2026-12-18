@@ -366,6 +366,13 @@ async def generate_image(
             raise
         except Exception as exc:
             code, user_msg = classify_provider_error(exc)
+            logger.warning(
+                "provider call failed generation_id=%s provider=%s exc=%s code=%s",
+                generation_id,
+                body.provider.value,
+                type(exc).__name__,
+                code,
+            )
             raise ProviderError(code, user_msg) from exc
 
         image_bytes = resize_to_preset(result.image_bytes, preset_w, preset_h)
