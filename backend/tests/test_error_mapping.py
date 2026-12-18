@@ -1,4 +1,6 @@
 import httpx
+import httpx2
+from google.genai import errors as genai_errors
 
 from app.services.error_mapping import ERROR_USER_MESSAGES, classify_provider_error
 
@@ -64,3 +66,60 @@ def test_messages_never_leak_exception_detail():
     exc = _status_error(500, "this should not leak to users")
     _, msg = classify_provider_error(exc)
     assert "this should not leak" not in msg
+
+
+def _genai_error(code: int, message: str, status: str = "") -> genai_errors.APIError:
+    payload = {"error": {"code": code, "message": message, "status": status}}
+    if 400 <= code < 500:
+        return genai_errors.ClientError(code, payload)
+    if 500 <= code < 600:
+        return genai_errors.ServerError(code, payload)
+    return genai_errors.APIError(code, payload)
+
+
+def test_genai_400_invalid_api_key():
+    exc = _genai_error(400, "API key not valid. Please pass a valid API key.", "INVALID_ARGUMENT")
+    code, _ = classify_provider_error(exc)
+    assert code == "INVALID_KEY"
+
+
+def test_genai_403_permission_is_invalid_key():
+    exc = _genai_error(403, "Caller does not have permission", "PERMISSION_DENIED")
+    code, _ = classify_provider_error(exc)
+    assert code == "INVALID_KEY"
+
+
+def test_genai_400_safety_is_content_policy():
+    exc = _genai_error(400, "Request blocked by safety filters", "INVALID_ARGUMENT")
+    code, _ = classify_provider_error(exc)
+    assert code == "CONTENT_POLICY"
+
+
+def test_genai_404_is_client_error():
+    exc = _genai_error(404, "models/foo is not found", "NOT_FOUND")
+    code, _ = classify_provider_error(exc)
+    assert code == "PROVIDER_CLIENT_ERROR"
+
+
+def test_genai_429_is_rate_limited():
+    exc = _genai_error(429, "Quota exceeded", "RESOURCE_EXHAUSTED")
+    code, _ = classify_provider_error(exc)
+    assert code == "RATE_LIMITED"
+
+
+def test_genai_503_is_server_error():
+    exc = _genai_error(503, "Service unavailable", "UNAVAILABLE")
+    code, _ = classify_provider_error(exc)
+    assert code == "PROVIDER_SERVER_ERROR"
+
+
+def test_httpx2_timeout_is_timeout():
+    exc = httpx2.TimeoutException("timed out")
+    code, _ = classify_provider_error(exc)
+    assert code == "TIMEOUT"
+
+
+def test_httpx2_read_error_is_network():
+    exc = httpx2.ReadError("ssl error")
+    code, _ = classify_provider_error(exc)
+    assert code == "NETWORK"
