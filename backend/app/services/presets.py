@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import datetime, timezone
 
 PLATFORM_PRESETS: dict[str, tuple[int, int, str]] = {
@@ -38,15 +39,21 @@ MODEL_FOR_PROVIDER: dict[str, str] = {
     "gemini": "gemini-3-pro-image-preview",
 }
 
-_BRAND_NAME_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_BRAND_NAME_NON_ALNUM = re.compile(
+    r"[^a-z0-9\u0620-\u0669\u066e-\u06d3\u06d5\u06ee-\u06fc\u06ff]+"
+)
 
 
 def sanitize_brand_name(raw: str) -> str:
-    cleaned = _BRAND_NAME_NON_ALNUM.sub("-", raw.lower()).strip("-")
+    """Sanitize a brand name for download filenames while preserving ASCII and Arabic letters/digits."""
+    normalized = unicodedata.normalize("NFC", raw).lower()
+    cleaned = _BRAND_NAME_NON_ALNUM.sub("-", normalized).strip("-")
     if not cleaned:
         return "brand"
     truncated = cleaned[:40].rstrip("-")
-    return truncated or "brand"
+    if not any(unicodedata.category(ch) in ("Ll", "Lo", "Nd") for ch in truncated):
+        return "brand"
+    return truncated
 
 
 def build_download_filename(

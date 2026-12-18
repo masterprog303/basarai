@@ -71,3 +71,37 @@ def test_build_download_filename_converts_to_utc():
     dt = datetime(2026, 4, 11, 10, 30, 52, tzinfo=eastern)
     result = build_download_filename("My Brand!", "instagram_post", dt)
     assert result == "my-brand-instagram_post-20260411-143052.png"
+
+
+def test_sanitize_brand_name_arabic():
+    assert sanitize_brand_name("شركة النور") == "شركة-النور"
+
+
+def test_sanitize_brand_name_arabic_punctuation_and_diacritics():
+    assert sanitize_brand_name("شَرِكة، النور؟!") == "شَرِكة-النور"
+
+
+def test_sanitize_brand_name_arabic_and_latin_mixed():
+    assert sanitize_brand_name("Al-Noor النور 2026") == "al-noor-النور-2026"
+
+
+def test_sanitize_brand_name_arabic_digits():
+    assert sanitize_brand_name("متجر ٢٠٢٦") == "متجر-٢٠٢٦"
+
+
+def test_sanitize_brand_name_arabic_truncation_at_40():
+    raw = "شركة النور للتجارة والتسويق الإلكتروني والخدمات المتكاملة"
+    result = sanitize_brand_name(raw)
+    assert len(result) <= 40
+    assert not result.endswith("-")
+    assert result.startswith("شركة-النور")
+
+
+def test_sanitize_brand_name_arabic_diacritics_only_fallback():
+    assert sanitize_brand_name("ـَِ") == "brand"
+
+
+def test_build_download_filename_arabic_brand():
+    dt = datetime(2026, 4, 11, 14, 30, 52, tzinfo=timezone.utc)
+    result = build_download_filename("شركة النور", "instagram_post", dt)
+    assert result == "شركة-النور-instagram_post-20260411-143052.png"
